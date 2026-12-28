@@ -8,6 +8,7 @@
 
 using namespace std;
 
+// Logger tập trung ghi audit hoạt động của client; mutex bảo vệ khi nhiều session ghi đồng thời.
 class Logger {
 public:
     explicit Logger(const string &filename);

@@ -6,6 +6,7 @@
 
 using namespace std;
 
+// Giao thức framing đơn giản: command/response kết thúc bằng newline, body đọc theo kích thước.
 namespace proto {
 
 // Đọc 1 dòng kết thúc bằng '\n'

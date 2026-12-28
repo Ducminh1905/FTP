@@ -5,6 +5,7 @@ using namespace std;
 
 namespace proto {
 
+// Nhận phần header text tới newline; false nghĩa là lỗi hoặc peer đã đóng socket.
 bool recv_line(int sockfd, string &line) {
     line.clear();
     char c;
@@ -17,6 +18,7 @@ bool recv_line(int sockfd, string &line) {
     return true;
 }
 
+// send() có thể gửi thiếu, nên lặp tới khi đủ len byte hoặc gặp lỗi.
 bool send_all(int sockfd, const void *buf, size_t len) {
     const char *p = static_cast<const char*>(buf);
     size_t total = 0;
@@ -28,6 +30,7 @@ bool send_all(int sockfd, const void *buf, size_t len) {
     return true;
 }
 
+// recv() có thể nhận thiếu, nên lặp tới khi đủ body đã được khai báo trong header.
 bool recv_exact(int sockfd, void *buf, size_t len) {
     char *p = static_cast<char*>(buf);
     size_t total = 0;

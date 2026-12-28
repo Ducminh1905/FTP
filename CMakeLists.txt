@@ -9,6 +9,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 find_package(PkgConfig REQUIRED)
 find_package(SQLite3 REQUIRED)
 find_package(Threads REQUIRED)
+pkg_check_modules(LIBZIP QUIET IMPORTED_TARGET libzip)
 
 pkg_check_modules(GTKMM QUIET IMPORTED_TARGET gtkmm-3.0)
 if(NOT GTKMM_FOUND)
@@ -40,6 +41,10 @@ target_link_libraries(fileshare_server PRIVATE
     SQLite::SQLite3
     Threads::Threads
 )
+if(LIBZIP_FOUND)
+    target_link_libraries(fileshare_server PRIVATE PkgConfig::LIBZIP)
+    target_compile_definitions(fileshare_server PRIVATE HAVE_LIBZIP)
+endif()
 
 add_executable(fileshare_client
     client/main.cpp

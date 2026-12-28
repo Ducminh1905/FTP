@@ -6,6 +6,7 @@
 
 using namespace std;
 
+// Màn hình đầu vào host/port và tài khoản; mọi thao tác mạng đi qua NetworkClient.
 class LoginWindow : public Gtk::Window {
 public:
     LoginWindow();

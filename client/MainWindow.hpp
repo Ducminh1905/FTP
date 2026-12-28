@@ -7,6 +7,7 @@
 
 using namespace std;
 
+// Cửa sổ nghiệp vụ: phát sinh request từ các nút GUI và hiển thị response/file tree.
 class MainWindow : public Gtk::Window {
 public:
     MainWindow(NetworkClient &&client, const string &username);
@@ -15,7 +16,9 @@ public:
 protected:
     void on_btn_load_clicked();
     void on_btn_save_clicked();
+    // Chọn file/thư mục và khởi chạy upload qua NetworkClient, có progress/pause.
     void on_btn_upload_clicked();
+    // Chọn nơi lưu cục bộ và nhận stream download từ NetworkClient.
     void on_btn_download_clicked();
     void on_btn_refresh_clicked();
     void on_btn_pause_upload_clicked();
@@ -29,6 +32,7 @@ protected:
     void on_btn_delete_clicked();
     void on_btn_restore_clicked();
     void on_btn_list_deleted_clicked();
+    // Mở dialog ACL và gửi quyền view/download/edit lên server.
     void on_btn_share_clicked();
     void on_btn_change_role_clicked();
     void on_btn_logout_clicked();

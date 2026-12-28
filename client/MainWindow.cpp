@@ -207,6 +207,7 @@ MainWindow::MainWindow(NetworkClient &&client, const string &username)
     
 }
 
+// GUI editor -> NetworkClient::get_text -> TCP -> ClientSession::cmd_get_text -> file/ACL -> nội dung.
 void MainWindow::on_btn_load_clicked() {
     string path = entry_path_.get_text();
     string content, err;
@@ -221,6 +222,7 @@ void MainWindow::on_btn_load_clicked() {
     lbl_status_.set_text("Loaded " + path);
 }
 
+// GUI editor -> put_text; server kiểm lock/quota rồi ghi filesystem và SQLite metadata.
 void MainWindow::on_btn_save_clicked() {
     string path = entry_path_.get_text();
     string content = text_view_.get_buffer()->get_text();
@@ -236,6 +238,7 @@ void MainWindow::on_btn_save_clicked() {
     refresh_file_list();  // Add this line
 }
 
+// Chuyển lựa chọn file/thư mục thành UPLOAD/CREATE_FOLDER; stream chạy nền để GUI vẫn phản hồi.
 void MainWindow::on_btn_upload_clicked() {
     // Single button: allow picking file or folder.
     Gtk::FileChooserDialog dialog("Select file or folder to upload", Gtk::FILE_CHOOSER_ACTION_OPEN);
@@ -293,7 +296,12 @@ void MainWindow::on_btn_upload_clicked() {
         return;
     }
 
-    string remote_path = p.filename().string();
+    // Keep the remote path entered by the user when provided. This allows
+    // uploading a file into a remote folder, e.g. docs/manual.txt.
+    string remote_path = entry_path_.get_text();
+    if (remote_path.empty()) {
+        remote_path = p.filename().string();
+    }
 
     upload_total_ = std::filesystem::file_size(local_path);
     upload_sent_ = 0;
@@ -335,6 +343,7 @@ void MainWindow::on_btn_upload_clicked() {
 
 }
 
+// DOWNLOAD chạy nền: NetworkClient đọc TCP body, ghi file cục bộ và cập nhật progress bar.
 void MainWindow::on_btn_download_clicked() {
     string remote_path = entry_path_.get_text();
     Gtk::FileChooserDialog dialog("Save download as", Gtk::FILE_CHOOSER_ACTION_SAVE);
@@ -380,6 +389,7 @@ void MainWindow::on_btn_download_clicked() {
     }).detach();
 }
 
+// Pause upload: báo cờ cho thread hiện tại hoặc gửi PAUSE_UPLOAD nếu đã ngắt.
 void MainWindow::on_btn_pause_upload_clicked() {
     string remote_path = entry_path_.get_text();
     string err;
@@ -398,6 +408,7 @@ void MainWindow::on_btn_pause_upload_clicked() {
     lbl_status_.set_text("Upload paused on server");
 }
 
+// Resume upload: hỏi offset server, seek file cục bộ và gửi phần còn lại.
 void MainWindow::on_btn_resume_upload_clicked() {
     string remote_path = entry_path_.get_text();
     Gtk::FileChooserDialog dialog("Select local file to resume upload", Gtk::FILE_CHOOSER_ACTION_OPEN);
@@ -515,6 +526,7 @@ void MainWindow::on_btn_resume_upload_clicked() {
     }).detach();
 }
 
+// Pause download lưu offset file cục bộ vào transfer_session trên server.
 void MainWindow::on_btn_pause_download_clicked() {
     string remote_path = entry_path_.get_text();
     if (downloading_) {
@@ -545,6 +557,7 @@ void MainWindow::on_btn_pause_download_clicked() {
     lbl_status_.set_text("Download paused at offset " + to_string(offset));
 }
 
+// Resume download nối thêm bytes từ offset đã lưu vào file cục bộ.
 void MainWindow::on_btn_resume_download_clicked() {
     string remote_path = entry_path_.get_text();
     Gtk::FileChooserDialog dialog("Select local file to append download", Gtk::FILE_CHOOSER_ACTION_OPEN);
@@ -590,6 +603,7 @@ void MainWindow::on_btn_resume_download_clicked() {
     }).detach();
 }
 
+// Gửi UNZIP; phần giải nén và cập nhật quota/SQLite thực hiện ở ClientSession.
 void MainWindow::on_btn_unzip_clicked() {
     string zip_path = entry_path_.get_text();
     string target = entry_unzip_target_.get_text();
@@ -758,6 +772,7 @@ void MainWindow::on_btn_logout_clicked() {
     hide();
 }
 
+// LIST_DB trả metadata từ SQLite; GUI phân loại file riêng/chia sẻ và dựng lại cây hiển thị.
 void MainWindow::refresh_file_list() {
     string paths, err;
 
@@ -1045,6 +1060,7 @@ bool MainWindow::choose_folder_dialog(std::string &out_path) {
     return true;
 }
 
+// GUI chọn file và vai trò -> NetworkClient::set_permission -> server cập nhật ACL SQLite.
 void MainWindow::on_btn_share_clicked() {
     // Build dialog
     Gtk::Dialog dlg("Share", *this, true);
@@ -1117,6 +1133,7 @@ void MainWindow::on_btn_share_clicked() {
     lbl_status_.set_text("Shared " + sel_path + " with " + to_user + " (" + access + ")");
 }
 
+// Đọc ACL hiện tại, đổi role trong dialog rồi gửi lại ba cờ quyền.
 void MainWindow::on_btn_change_role_clicked() {
     // Dialog for picking owned path and grantee
     Gtk::Dialog dlg("Change Role", *this, true);

@@ -12,10 +12,12 @@
 
 using namespace std;
 
+// Điều phối socket lắng nghe, session client, cơ sở dữ liệu và trạng thái dùng chung của server.
 class FileServer {
 public:
     FileServer(const string &root_dir, int port);
 
+    // Mở TCP listener, nhận kết nối và tạo một ClientSession riêng cho từng client.
     void run();
 
     Logger& logger() { return logger_; }
@@ -78,6 +80,7 @@ public:
         const std::string &path
     );
 
+    // Khóa logic khi một người dùng mở file văn bản để chỉnh sửa độc quyền.
     bool try_lock_edit(
         const std::string &owner_user,
         const std::string &path,

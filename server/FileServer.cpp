@@ -42,6 +42,7 @@ void enable_keepalive(int fd) {
 }
 } // namespace
 
+// Khởi tạo các dịch vụ nền: logger, SQLite schema và bộ quản lý quota.
 FileServer::FileServer(const string &root_dir, int port)
     : root_dir_(root_dir),
       port_(port),
@@ -56,6 +57,7 @@ FileServer::FileServer(const string &root_dir, int port)
     }
 }
 
+// Vòng đời request cấp kết nối: accept TCP -> ClientSession::run() -> đóng socket khi session kết thúc.
 void FileServer::run() {
     int listenfd = ::socket(AF_INET, SOCK_STREAM, 0);
     if (listenfd < 0) {
@@ -200,6 +202,7 @@ std::unique_lock<std::mutex> FileServer::lock_file(
     return std::unique_lock<std::mutex>(*mtx);
 }
 
+// Ghi nhận người đang giữ khóa chỉnh sửa; người khác sẽ nhận phản hồi Locked.
 bool FileServer::try_lock_edit(
     const std::string &owner_user,
     const std::string &path,

@@ -29,6 +29,7 @@ NetworkClient::~NetworkClient() {
     close();
 }
 
+// Tạo TCP socket và kết nối tới FileServer; đây là bước đầu của mọi request GUI.
 bool NetworkClient::connect_to(const string &host, int port) {
     close();
     sockfd_ = ::socket(AF_INET, SOCK_STREAM, 0);
@@ -63,6 +64,7 @@ void NetworkClient::close() {
     }
 }
 
+// Đóng gói AUTH thành command text, gửi qua TCP và kiểm tra response OK/ERR.
 bool NetworkClient::auth(const string &user, const string &pass, string &err) {
     if (sockfd_ < 0) {
         err = "Not connected";
@@ -125,18 +127,21 @@ bool NetworkClient::register_user(const string &user, const string &pass, string
     return false;
 }
 
+// Gửi GET_TEXT, đọc header kích thước rồi recv_exact body cho editor.
 bool NetworkClient::get_text(const string &path, string &content, string &err, bool lock_edit) {
-    if (sockfd_ < 0) {
-        err = "Not connected";
-        return false;
-    }
+    if (!ensure_connected(err)) return false;
+
     string cmd = "GET_TEXT " + path;
     if (lock_edit) {
         cmd += " LOCK";
     }
+    // GUI có thể giữ descriptor cũ sau khi server đóng kết nối; reconnect và thử lại đúng một lần.
     if (!send_line(sockfd_, cmd)) {
-        err = "Send error";
-        return false;
+        close();
+        if (!ensure_connected(err) || !send_line(sockfd_, cmd)) {
+            err = "Send error: " + (err.empty() ? string("cannot reconnect") : err);
+            return false;
+        }
     }
     string line;
     if (!recv_line(sockfd_, line)) {
@@ -166,17 +171,20 @@ bool NetworkClient::get_text(const string &path, string &content, string &err, b
     return true;
 }
 
+// Gửi PUT_TEXT header/body và chờ phản hồi version sau khi server ghi file.
 bool NetworkClient::put_text(const string &path, const string &content, string &new_version, string &err) {
-    if (sockfd_ < 0) {
-        err = "Not connected";
-        return false;
-    }
+    if (!ensure_connected(err)) return false;
+
     new_version.clear();
     uint64_t size = content.size();
     string cmd = "PUT_TEXT " + path + " " + to_string(size);
+    // Reconnect một lần nếu descriptor hiện tại đã bị server đóng.
     if (!send_line(sockfd_, cmd)) {
-        err = "Send error";
-        return false;
+        close();
+        if (!ensure_connected(err) || !send_line(sockfd_, cmd)) {
+            err = "Send error: " + (err.empty() ? string("cannot reconnect") : err);
+            return false;
+        }
     }
     string line;
     if (!recv_line(sockfd_, line)) {
@@ -209,6 +217,7 @@ bool NetworkClient::put_text(const string &path, const string &content, string &
 }
 
 
+// Upload cơ bản: đọc file local, gửi header rồi stream body theo chunk 64 KiB.
 bool NetworkClient::upload_file(const string &local_path,
                                 const string &remote_path,
                                 string &err) 
@@ -275,6 +284,7 @@ bool NetworkClient::upload_file(const string &local_path,
     return true;
 }
 
+// Download cơ bản: nhận kích thước từ server rồi ghi đủ body xuống file local.
 bool NetworkClient::download_file(const string &remote_path,
                                   const string &local_path,
                                   string &err) {
@@ -377,10 +387,18 @@ bool NetworkClient::download_file_with_progress(
     return true;
 }
 
+// Resume download: mở append, nhận từ offset đã thực sự ghi ở local.
 bool NetworkClient::continue_download_with_progress(const string &remote_path, const string &local_path,
                                                     std::atomic<uint64_t> &received, uint64_t &total, string &err) {
     if (sockfd_ < 0) { err = "Not connected"; return false; }
-    string cmd = "CONTINUE_DOWNLOAD " + remote_path;
+
+    // TCP send() có thể thành công trước khi client đọc hết dữ liệu. Gửi kích thước
+    // file local để server resume từ byte đã được ghi thực tế, không dùng offset cũ
+    // có thể đang lớn hơn file do còn dữ liệu trong kernel socket buffer.
+    uint64_t local_offset = 0;
+    std::ifstream local_file(local_path, std::ios::binary | std::ios::ate);
+    if (local_file) local_offset = static_cast<uint64_t>(local_file.tellg());
+    string cmd = "CONTINUE_DOWNLOAD " + remote_path + " " + to_string(local_offset);
     if (!send_line(sockfd_, cmd)) { err = "Send error"; return false; }
     string line;
     if (!recv_line(sockfd_, line)) { err = "No response"; return false; }
@@ -461,6 +479,7 @@ bool NetworkClient::continue_upload(const string &remote_path, const string &loc
     err = line; return false;
 }
 
+// Resume upload: server trả offset, client seek file local và gửi phần còn lại.
 bool NetworkClient::continue_upload_with_progress(const string &remote_path, const string &local_path,
                                                  std::atomic<uint64_t> &sent, uint64_t &total, string &err) {
     if (sockfd_ < 0) { err = "Not connected"; return false; }
@@ -577,6 +596,7 @@ bool NetworkClient::continue_download(const string &remote_path, const string &l
     return true;
 }
 
+// Gửi command UNZIP; server chịu trách nhiệm giải nén và kiểm quota.
 bool NetworkClient::unzip_remote(const string &zip_path, const string &target_dir, string &err) {
     if (sockfd_ < 0) { err = "Not connected"; return false; }
     string cmd = "UNZIP " + zip_path;
@@ -589,9 +609,15 @@ bool NetworkClient::unzip_remote(const string &zip_path, const string &target_di
 }
 
 bool NetworkClient::create_remote_folder(const string &remote_path, string &err) {
-    if (sockfd_ < 0) { err = "Not connected"; return false; }
+    if (!ensure_connected(err)) return false;
     string cmd = "CREATE_FOLDER " + remote_path;
-    if (!send_line(sockfd_, cmd)) { err = "Send error"; return false; }
+    if (!send_line(sockfd_, cmd)) {
+        close();
+        if (!ensure_connected(err) || !send_line(sockfd_, cmd)) {
+            err = "Send error: " + (err.empty() ? string("cannot reconnect") : err);
+            return false;
+        }
+    }
     string line;
     if (!recv_line(sockfd_, line)) { err = "No response"; return false; }
     if (line.rfind("OK 200", 0) == 0) return true;
@@ -655,13 +681,24 @@ bool NetworkClient::list_deleted(string &rows, string &err) {
     return true;
 }
 
+// Chuyển lựa chọn role của GUI thành ba cờ ACL trong command SET_PERMISSION.
 bool NetworkClient::set_permission(const string &path, const string &target_user, bool can_view, bool can_download, bool can_edit, string &err) {
-    if (sockfd_ < 0) { err = "Not connected"; return false; }
     string cmd = "SET_PERMISSION " + path + " " + target_user + " " +
                  (can_view ? "1" : "0") + " " +
                  (can_download ? "1" : "0") + " " +
                  (can_edit ? "1" : "0");
-    if (!send_line(sockfd_, cmd)) { err = "Send error"; return false; }
+
+    // A TCP descriptor can remain non-negative after the peer has closed it.
+    // Reconnect once when the first send fails, then retry this idempotent ACL update.
+    if (!ensure_connected(err)) return false;
+    if (!send_line(sockfd_, cmd)) {
+        close();
+        if (!ensure_connected(err) || !send_line(sockfd_, cmd)) {
+            err = "Send error: " + (err.empty() ? string("cannot reconnect") : err);
+            return false;
+        }
+    }
+
     string line;
     if (!recv_line(sockfd_, line)) { err = "No response"; return false; }
     if (line.rfind("OK 200", 0) == 0) return true;
@@ -685,6 +722,7 @@ bool NetworkClient::list_acl(const string &path, string &rows, string &err) {
     return true;
 }
 
+// Lấy số dòng trước, sau đó đọc đủ từng dòng metadata để dựng file tree.
 bool NetworkClient::list_files_db(string &paths, string &err) {
     paths.clear();
 
@@ -731,15 +769,17 @@ bool NetworkClient::ping(string &err) {
 }
 
 bool NetworkClient::send_raw_command(const string &cmd, string &out, string &err) {
-    if (sockfd_ < 0) {
-        err = "Not connected";
-        return false;
-    }
+    // Raw command được dùng cho các lệnh chỉ trả về một dòng, như LOGOUT.
+    // Socket có thể còn descriptor nhưng peer đã đóng, nên cần reconnect trước
+    // và thử lại một lần nếu lần gửi đầu tiên thất bại.
+    if (!ensure_connected(err)) return false;
 
-    // Gửi lệnh
     if (!send_line(sockfd_, cmd)) {
-        err = "Send error";
-        return false;
+        close();
+        if (!ensure_connected(err) || !send_line(sockfd_, cmd)) {
+            err = "Send error: " + (err.empty() ? string("cannot reconnect") : err);
+            return false;
+        }
     }
 
     // Nhận 1 dòng phản hồi

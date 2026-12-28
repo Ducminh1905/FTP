@@ -45,6 +45,7 @@ LoginWindow::LoginWindow()
     show_all_children();
 }
 
+// GUI login -> NetworkClient::connect_to/auth -> server AUTH; thành công thì chuyển sang MainWindow.
 void LoginWindow::on_btn_login_clicked() {
     string host = entry_host_.get_text();
     string port_str = entry_port_.get_text();
@@ -90,6 +91,7 @@ void LoginWindow::on_btn_login_clicked() {
     hide(); // ẩn màn hình login
 }
 
+// GUI register -> NetworkClient::connect_to/register_user -> server tạo user trong SQLite.
 void LoginWindow::on_btn_register_clicked() {
     string host = entry_host_.get_text();
     string port_str = entry_port_.get_text();

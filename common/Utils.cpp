@@ -49,6 +49,7 @@ vector<string> split_path(const string &path) {
     return parts;
 }
 
+// Tạo tuần tự từng cấp thư mục, tương đương mkdir -p ở mức tối thiểu.
 bool ensure_dir(const string &path) {
     if (path.empty()) return true;
 

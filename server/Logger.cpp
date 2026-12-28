@@ -4,6 +4,7 @@ Logger::Logger(const string &filename) {
     out_.open(filename, ios::app);
 }
 
+// Ghi timestamp, user và hành động; flush ngay để log hữu ích khi server gặp lỗi.
 void Logger::log(const string &user, const string &msg) {
     if (!out_) return;
 

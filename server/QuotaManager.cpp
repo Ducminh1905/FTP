@@ -6,6 +6,7 @@ void QuotaManager::set_limit(const string &user, uint64_t max_bytes) {
     quotas_[user].max_bytes = max_bytes;
 }
 
+// So sánh used + additional với max; max bằng 0 nghĩa là không giới hạn.
 bool QuotaManager::can_allocate(const string &user, uint64_t additional_bytes) {
     lock_guard<mutex> lock(mtx_);
     auto &q = quotas_[user];
@@ -18,6 +19,7 @@ void QuotaManager::add_usage(const string &user, uint64_t delta) {
     quotas_[user].used_bytes += delta;
 }
 
+// Cập nhật usage sau upload/delete/copy/unzip và bảo đảm kết quả không âm.
 int64_t QuotaManager::adjust_usage(const string &user, int64_t delta) {
     lock_guard<mutex> lock(mtx_);
     auto &q = quotas_[user];

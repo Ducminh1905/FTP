@@ -8,19 +8,27 @@ using namespace std;
 
 class FileServer;
 
+// Đại diện cho một kết nối TCP; phân tích lệnh và chuyển lệnh tới filesystem/SQLite rồi trả response.
 class ClientSession {
 public:
     ClientSession(int sockfd, FileServer &server);
     ~ClientSession();
+    // Đọc từng dòng lệnh từ socket cho tới khi client ngắt kết nối hoặc có lỗi.
     void run();
 
 private:
+    // Định tuyến command theo giao thức text và yêu cầu đăng nhập trước nghiệp vụ bảo vệ.
     bool handle_command(const string &line);
+    // Xác thực tài khoản qua SQLite, đánh dấu online và nạp quota cho session.
     bool cmd_auth(const vector<string> &tokens);
     bool cmd_register(const vector<string> &tokens);
+    // Nhận dữ liệu nhị phân theo chunk, ghi file tạm, cập nhật quota/DB rồi đổi tên hoàn tất.
     bool cmd_upload(const vector<string> &tokens);
+    // Kiểm tra ACL trước khi đọc file và stream dữ liệu từ filesystem về TCP client.
     bool cmd_download(const vector<string> &tokens);
+    // Đọc .txt; tùy yêu cầu có thể giữ edit lock và gửi kèm version hash.
     bool cmd_get_text(const vector<string> &tokens);
+    // Ghi nội dung .txt sau khi kiểm tra quyền, lock chỉnh sửa và quota.
     bool cmd_put_text(const vector<string> &tokens);
     bool cmd_logout();
     bool cmd_stats();
@@ -45,11 +53,13 @@ private:
     bool cmd_continue_download(const vector<string> &tokens);
     
     // Permissions
+    // Cập nhật ACL view/download/edit cho file hoặc toàn bộ cây thư mục.
     bool cmd_set_permission(const vector<string> &tokens);
     bool cmd_check_permission(const vector<string> &tokens);
     bool cmd_list_acl(const vector<string> &tokens);
 
     // Unzip
+    // Giải nén ZIP, kiểm tra quota và đồng bộ các entry mới vào SQLite.
     bool cmd_unzip(const vector<string> &tokens);
 
     uint64_t compute_disk_usage(const string &base_dir);

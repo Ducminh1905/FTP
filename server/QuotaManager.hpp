@@ -12,9 +12,11 @@ struct UserQuota {
     uint64_t max_bytes  = 0; // 0 = unlimited
 };
 
+// Giữ quota theo user trong bộ nhớ; ClientSession dùng nó để chặn ghi vượt hạn mức.
 class QuotaManager {
 public:
     void set_limit(const string &user, uint64_t max_bytes);
+    // Kiểm tra phần dung lượng tăng thêm trước khi nhận dữ liệu hoặc giải nén.
     bool can_allocate(const string &user, uint64_t additional_bytes);
     void add_usage(const string &user, uint64_t delta);
     // Điều chỉnh usage với delta âm/dương, trả về giá trị mới (không âm).

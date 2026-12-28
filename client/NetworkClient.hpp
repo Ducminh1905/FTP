@@ -6,6 +6,7 @@
 
 using namespace std;
 
+// Tầng giao tiếp TCP: biến lời gọi từ GUI thành command/protocol và biến response thành kết quả C++.
 class NetworkClient {
 public:
     NetworkClient();
@@ -14,14 +15,18 @@ public:
     bool connect_to(const string &host, int port);
     void close();
 
+    // Gửi AUTH và giữ credential để có thể reconnect + re-auth khi pause/resume.
     bool auth(const string &user, const string &pass, string &err);
     bool register_user(const string &user, const string &pass, string &err);
+    // Request nội dung text; lock_edit=true yêu cầu server giữ khóa chỉnh sửa.
     bool get_text(const string &path, string &content, string &err, bool lock_edit);
+    // Gửi header rồi body text, chờ response hoàn tất và lấy version mới.
     bool put_text(const string &path, const string &content, string &new_version, string &err);
     bool upload_file(const std::string &local_path,
                  const std::string &remote_path,
                  std::string &err);
 
+    // Upload theo chunk, cập nhật atomic progress và hỗ trợ yêu cầu pause từ GUI.
     bool upload_file_with_progress(const std::string &local_path,
                                const std::string &remote_path,
                                std::atomic<uint64_t> &sent,
@@ -30,6 +35,7 @@ public:
     bool download_file(const string &remote_path,
                        const string &local_path,
                        string &err);
+    // Download theo chunk, ghi file cục bộ và cập nhật atomic progress.
     bool download_file_with_progress(
         const string &remote_path,
         const string &local_path,
@@ -51,6 +57,7 @@ public:
     bool continue_download_with_progress(const string &remote_path, const string &local_path,
                                          std::atomic<uint64_t> &received, uint64_t &total, string &err);
     // Ensure socket is connected and authenticated (reconnect+auth when needed)
+    // Tự reconnect và AUTH lại bằng thông tin connection gần nhất.
     bool ensure_connected(string &err);
     bool unzip_remote(const string &zip_path, const string &target_dir, string &err);
     bool create_remote_folder(const string &remote_path, string &err);

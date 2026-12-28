@@ -4,6 +4,7 @@
 
 using namespace std;
 
+// Entry point GUI: tạo Gtk::Application và mở LoginWindow làm cửa sổ đầu tiên.
 int main(int argc, char *argv[]) {
     auto app = Gtk::Application::create(argc, argv, "com.fileshare.app");
     LoginWindow win;

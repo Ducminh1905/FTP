@@ -103,6 +103,7 @@ ClientSession::~ClientSession() {
 }
 
 
+// Luồng xử lý chính của một client: request line đi vào, response được gửi ngay trên cùng socket.
 void ClientSession::run() {
     string line;
     while (recv_line(sockfd_, line)) {
@@ -110,6 +111,7 @@ void ClientSession::run() {
     }
 }
 
+// Chọn handler theo command; AUTH/REGISTER được phép trước khi xác thực, các lệnh còn lại cần login.
 bool ClientSession::handle_command(const string &line) {
     vector<string> tokens = split_tokens(line);
     if (tokens.empty()) {
@@ -174,6 +176,7 @@ bool ClientSession::ensure_authenticated() {
     return true;
 }
 
+// Auth flow: truy vấn user trong SQLite -> đối chiếu mật khẩu -> chống đăng nhập trùng -> nạp quota.
 bool ClientSession::cmd_auth(const vector<string> &tokens) {
     if (tokens.size() < 3) {
         send_line(sockfd_, "ERR 400 Usage: AUTH <user> <pass>");
@@ -275,6 +278,7 @@ uint64_t ClientSession::file_size(const string &path) {
     return 0;
 }
 
+// Upload flow: kiểm quota -> nhận bytes vào .tmp -> cập nhật DB/quota -> hoàn tất file.
 bool ClientSession::cmd_upload(const vector<string> &tokens) {
     if (tokens.size() < 3) {
         send_line(sockfd_, "ERR 400 Usage: UPLOAD <path> <size>");
@@ -417,6 +421,7 @@ bool ClientSession::cmd_upload(const vector<string> &tokens) {
     return true;
 }
 
+// Download flow: kiểm ACL -> mở filesystem -> stream theo chunk và lưu offset cho resume/pause.
 bool ClientSession::cmd_download(const vector<string> &tokens) {
     if (tokens.size() < 2) {
         send_line(sockfd_, "ERR 400 Usage: DOWNLOAD <path>");
@@ -521,6 +526,7 @@ bool ClientSession::cmd_download(const vector<string> &tokens) {
 }
 
 
+// GET_TEXT vừa phục vụ nội dung cho editor vừa thiết lập khóa chỉnh sửa nếu GUI yêu cầu LOCK.
 bool ClientSession::cmd_get_text(const vector<string> &tokens) {
     if (tokens.size() < 2) {
         send_line(sockfd_, "ERR 400 Usage: GET_TEXT <path> [LOCK]");
@@ -596,6 +602,7 @@ bool ClientSession::cmd_get_text(const vector<string> &tokens) {
     return true;
 }
 
+// PUT_TEXT nhận body sau phản hồi sẵn sàng, kiểm version/lock/quota rồi ghi file và metadata.
 bool ClientSession::cmd_put_text(const vector<string> &tokens) {
     if (tokens.size() < 3) {
         send_line(sockfd_, "ERR 400 Usage: PUT_TEXT <path> <size>");
@@ -844,6 +851,7 @@ bool ClientSession::cmd_who() {
     return true;
 }
 
+// Tra cứu file của chính chủ hoặc file được chia sẻ, sau đó đối chiếu ba cờ ACL.
 bool ClientSession::check_file_permission(const string &path,
                                           bool need_view,
                                           bool need_download,
@@ -1252,6 +1260,7 @@ bool ClientSession::cmd_list_deleted(const vector<string> &tokens) {
     return true;
 }
 
+// Đánh dấu upload đang chạy là paused và lưu offset vào transfer_session để lần sau tiếp tục.
 bool ClientSession::cmd_pause_upload(const vector<string> &tokens) {
     if (tokens.size() < 2) {
         send_line(sockfd_, "ERR 400 Usage: PAUSE_UPLOAD <path>");
@@ -1304,6 +1313,7 @@ bool ClientSession::cmd_pause_upload(const vector<string> &tokens) {
 }
 
 
+// Resume upload từ kích thước .tmp/offset trong SQLite, chỉ gửi phần byte còn thiếu.
 bool ClientSession::cmd_continue_upload(const vector<string> &tokens) {
     if (tokens.size() < 2) {
         send_line(sockfd_, "ERR 400 Usage: CONTINUE_UPLOAD <path>");
@@ -1458,6 +1468,7 @@ bool ClientSession::cmd_continue_upload(const vector<string> &tokens) {
 }
 
 
+// Ghi nhận offset download hiện tại để client có thể nối tiếp vào file cục bộ.
 bool ClientSession::cmd_pause_download(const vector<string> &tokens) {
     if (tokens.size() < 2) {
         send_line(sockfd_, "ERR 400 Usage: PAUSE_DOWNLOAD <path>");
@@ -1519,6 +1530,7 @@ bool ClientSession::cmd_pause_download(const vector<string> &tokens) {
     return true;
 }
 
+// Seek tới offset đã lưu rồi stream phần còn lại của file cho client.
 bool ClientSession::cmd_continue_download(const vector<string> &tokens) {
     if (tokens.size() < 2) {
         send_line(sockfd_, "ERR 400 Usage: CONTINUE_DOWNLOAD <path>");
@@ -1529,12 +1541,33 @@ bool ClientSession::cmd_continue_download(const vector<string> &tokens) {
     string err;
     int session_id;
     uint64_t offset, total_size;
+    uint64_t client_offset = 0;
+    bool has_client_offset = false;
+    if (tokens.size() >= 3) {
+        try {
+            client_offset = stoull(tokens[2]);
+            has_client_offset = true;
+        } catch (...) {
+            send_line(sockfd_, "ERR 400 Invalid local offset");
+            return true;
+        }
+    }
 
     if (!server_.db().get_transfer_session(
             user_id_, rel_path, "DOWNLOAD",
             session_id, offset, total_size, err)) {
         send_line(sockfd_, "ERR 404 No paused download found");
         return true;
+    }
+    // The client-provided offset is the number of bytes actually persisted locally.
+    // It is authoritative when the previous TCP stream may have buffered extra bytes.
+    if (has_client_offset) {
+        if (client_offset > total_size) {
+            send_line(sockfd_, "ERR 409 Local offset exceeds file size");
+            return true;
+        }
+        offset = client_offset;
+        server_.db().update_transfer_session(session_id, offset, err);
     }
 
     int owner_id = 0, file_id = 0;
@@ -1604,6 +1637,7 @@ bool ClientSession::cmd_continue_download(const vector<string> &tokens) {
 
 
 
+// Chủ sở hữu đặt ACL; chia sẻ thư mục sẽ áp dụng quyền xuống các entry con.
 bool ClientSession::cmd_set_permission(const vector<string> &tokens) {
     if (tokens.size() < 5) {
         send_line(sockfd_, "ERR 400 Usage: SET_PERMISSION <path> <target_user> <view> <download> <edit>");
@@ -1754,6 +1788,7 @@ bool ClientSession::cmd_list_acl(const vector<string> &tokens) {
     return true;
 }
 
+// Giải nén qua libzip hoặc unzip hệ thống, đồng thời cập nhật file_entry và used_bytes.
 bool ClientSession::cmd_unzip(const vector<string> &tokens) {
     if (tokens.size() < 2) {
         send_line(sockfd_, "ERR 400 Usage: UNZIP <zip_path> [target_dir]");

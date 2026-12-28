@@ -5,11 +5,13 @@
 
 using namespace std;
 
+// Lớp hiện thực Db bằng SQLite: lưu user, metadata file, ACL, audit log và phiên truyền tiếp tục.
 class DbSqlite : public Db {
 public:
     explicit DbSqlite(const string &db_path);
     ~DbSqlite() override;
 
+    // Tạo schema và migration tối thiểu để DB cũ dùng được với phiên bản hiện tại.
     bool init_schema(string &err) override;
 
     bool get_user_by_username(const string &username,
@@ -49,6 +51,7 @@ public:
     bool get_file_entry(int owner_id, const string &path, int &file_id, uint64_t &size_bytes, bool &is_folder, bool &is_deleted, string &err) override;
 
     // Permissions
+    // Trả về ba quyền hiệu lực của user; owner luôn có toàn quyền, user khác đọc từ ACL.
     bool check_permission(int file_id, int user_id, bool &can_view, bool &can_download, bool &can_edit, string &err) override;
     bool set_permission(int file_id, int grantee_id, bool can_view, bool can_download, bool can_edit, string &err) override;
     bool get_file_id_by_path(int owner_id, const string &path, int &file_id, string &err) override;
@@ -57,6 +60,7 @@ public:
     bool list_deleted_files(int owner_id, string &rows, string &err) override;
 
     // Transfer sessions
+    // Lưu checkpoint offset để pause/resume không phụ thuộc vào một TCP connection cụ thể.
     bool create_transfer_session(int user_id, const string &path, const string &type, uint64_t size_bytes, uint64_t offset, int &session_id, string &err) override;
     bool get_transfer_session(int user_id, const string &path, const string &type, int &session_id, uint64_t &offset, uint64_t &size_bytes, string &err) override;
     bool update_transfer_session(int session_id, uint64_t offset, string &err) override;

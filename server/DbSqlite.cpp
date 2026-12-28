@@ -16,6 +16,7 @@ DbSqlite::~DbSqlite() {
     if (db_) sqlite3_close(db_);
 }
 
+// Khởi tạo cấu trúc dữ liệu bền vững cho toàn bộ nghiệp vụ server.
 bool DbSqlite::init_schema(string &err) {
     const char *sql_tables = R"SQL(
 PRAGMA foreign_keys = ON;
@@ -189,6 +190,7 @@ CREATE INDEX IF NOT EXISTS idx_transfer_session_user_path
     return true;
 }
 
+// Đọc thông tin xác thực và quota của user bằng prepared statement.
 bool DbSqlite::get_user_by_username(const string &username,
                                     UserRecord &out,
                                     string &err) {
@@ -314,6 +316,7 @@ bool DbSqlite::insert_log(int user_id,
     return true;
 }
 
+// Đồng bộ metadata filesystem vào bảng file_entry; entry cũ bị xóa mềm sẽ được khôi phục.
 bool DbSqlite::upsert_file_entry(int owner_id,
                                  const string &path,
                                  uint64_t size_bytes,
@@ -387,6 +390,7 @@ bool DbSqlite::list_files(int owner_id, string &paths, string &err) {
     return true;
 }
 
+// Truy vấn file được cấp ACL trực tiếp hoặc kế thừa từ thư mục được chia sẻ.
 bool DbSqlite::list_shared_files(int user_id, string &paths, string &err) {
     paths.clear();
     const char *sql =
@@ -682,6 +686,7 @@ bool DbSqlite::list_deleted_files(int owner_id, string &rows, string &err) {
     return true;
 }
 
+// Owner được toàn quyền; các user khác nhận quyền từ file_acl.
 bool DbSqlite::check_permission(int file_id, int user_id, bool &can_view, bool &can_download, bool &can_edit, string &err) {
     // First check if user is owner
     const char *sql_owner = "SELECT owner_id FROM file_entry WHERE id = ?;";
@@ -742,6 +747,7 @@ bool DbSqlite::check_permission(int file_id, int user_id, bool &can_view, bool &
     }
 }
 
+// UPSERT một bộ quyền ACL cho user nhận chia sẻ.
 bool DbSqlite::set_permission(int file_id, int grantee_id, bool can_view, bool can_download, bool can_edit, string &err) {
     const char *sql =
         "INSERT INTO file_acl (file_id, grantee_id, perm_read, perm_download, perm_write) "
@@ -804,6 +810,7 @@ bool DbSqlite::list_file_acl(int owner_id, int file_id, string &rows, string &er
     return true;
 }
 
+// Tạo checkpoint truyền file để pause/resume qua nhiều kết nối.
 bool DbSqlite::create_transfer_session(int user_id, const string &path, const string &type, uint64_t size_bytes, uint64_t offset, int &session_id, string &err) {
     const char *sql =
         "INSERT INTO transfer_session (user_id, path, type, offset, size_bytes) "

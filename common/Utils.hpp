@@ -6,6 +6,7 @@
 
 using namespace std;
 
+// Các hàm tiện ích filesystem dùng chung cho server và client.
 namespace utils {
 
 // Nối 2 path, đảm bảo chỉ có 1 dấu '/'

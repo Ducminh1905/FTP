@@ -4,6 +4,7 @@
 
 using namespace std;
 
+// Entry point của server: đọc cấu hình tối thiểu, khởi tạo FileServer và bắt đầu vòng lặp phục vụ.
 int main(int argc, char *argv[]) {
     string root_dir = "./data";
     int port = 5051;
